@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Tensión" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Control de Tensión</title>
+
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js para gráficas interactivas -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Tesseract.js para OCR en el navegador -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    /* Ajustes nativos para iOS y pantallas táctiles */
+    html, body {
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+    .safe-top {
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Cabecera fija superior -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 safe-top">
+    <div class="max-w-3xl mx-auto px-4 pb-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- Icono corazón / pulso -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 016.364 0L12 7.636l1.318-1.318a4.5 4.5 0 116.364 6.364L12 20.364l-7.682-7.682a4.5 4.5 0 010-6.364z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 12h2l1.5-2.5 2 5 1.5-2.5H17" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base font-bold text-slate-900 leading-tight truncate">Control de Tensión</h1>
+          <p class="text-[11px] text-slate-500 font-medium">Datos privados en tu dispositivo</p>
+        </div>
+      </div>
+
+      <!-- Selector rápido de perfil activo -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <label for="headerProfileSelect" class="sr-only">Perfil activo</label>
+        <select id="headerProfileSelect"
+          class="text-sm font-semibold bg-slate-100 text-slate-800 border border-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-600 cursor-pointer">
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido principal -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-28 space-y-5">
+
+    <!-- Contenedor de avisos (sin usar alert/confirm) -->
+    <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-2xl px-4 py-3 shadow-lg border text-sm font-medium flex items-center gap-2.5 transition-all"></div>
+
+    <!-- ===================================== -->
+    <!-- PESTAÑA 1: REGISTRAR (Foto + OCR)     -->
+    <!-- ===================================== -->
+    <section id="tab-registrar" class="space-y-4">
+
+      <!-- Tarjeta de Cámara / OCR -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Escanear tensiómetro</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Haz una foto nítida a la pantalla LCD evitando reflejos.</p>
+          </div>
+          <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-100 shrink-0">
+            OCR Local
+          </span>
+        </div>
+
+        <!-- Botón grande para cámara o galería -->
+        <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button type="button" id="btnTakePhoto"
+            class="w-full flex items-center justify-center gap-2.5 bg-brand-700 hover:bg-brand-800 active:scale-[0.99] text-white font-semibold py-3.5 px-4 rounded-xl shadow-sm transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            Hacer foto / Subir imagen
+          </button>
+          <button type="button" id="btnChooseGallery"
+            class="w-full flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-semibold py-3.5 px-4 rounded-xl transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            Elegir de galería
+          </button>
+        </div>
+        <!-- Input secundario sin capture para galería en móvil/PC -->
+        <input type="file" id="galleryInput" accept="image/*" class="hidden" />
+
+        <!-- Vista previa de la foto + estado del OCR -->
+        <div id="previewContainer" class="hidden mt-4 space-y-3">
+          <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900/5">
+            <img id="photoPreview" alt="Vista previa del tensiómetro" class="w-full max-h-64 object-contain mx-auto bg-slate-900" />
+            <button type="button" id="btnClearPhoto"
+              class="absolute top-2 right-2 bg-slate-900/75 hover:bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg backdrop-blur-sm">
+              Quitar
+            </button>
+          </div>
+
+          <!-- Barra de progreso OCR -->
+          <div id="ocrStatus" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span id="ocrStatusText" class="font-medium flex items-center gap-2">
+                <svg class="w-4 h-4 animate-spin text-brand-700" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                Analizando pantalla del tensiómetro...
+              </span>
+              <span id="ocrPercent" class="font-bold text-brand-700">0%</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+              <div id="ocrProgressBar" class="bg-brand-600 h-1.5 rounded-full transition-all duration-200" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <p id="ocrHint" class="hidden text-xs font-medium rounded-xl px-3 py-2.5 border"></p>
+        </div>
+      </div>
+
+      <!-- Formulario de Confirmación / Entrada Manual Rápida -->
+      <form id="readingForm" class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-slate-900">Datos de la toma</h2>
+          <span id="liveClassification" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">
+            Introduce valores
+          </span>
+        </div>
+
+        <!-- Sistólica, Diastólica y Pulso -->
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div>
+            <label for="inputSys" class="block text-xs font-semibold text-slate-600 mb-1">Sistólica</label>
+            <input type="number" id="inputSys" inputmode="numeric" min="50" max="260" placeholder="120" required
+              class="w-full text-center text-2xl font-extrabold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl py-3 px-2 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:bg-white transition" />
+            <span class="block text-center text-[10px] text-slate-400 font-medium mt-1">mmHg (alta)</span>
+          </div>
+          <div>
+            <label for="inputDia" class="block text-xs font-semibold text-slate-600 mb-1">Diastólica</label>
+            <input type="number" id="inputDia" inputmode="numeric" min="30" max="160" placeholder="80" required
+              class="w-full text-center text-2xl font-extrabold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl py-3 px-2 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:bg-white transition" />
+            <span class="block text-center text-[10px] text-slate-400 font-medium mt-1">mmHg (baja)</span>
+          </div>
+          <div>
+            <label for="inputPulse" class="block text-xs font-semibold text-slate-600 mb-1">Pulso</label>
+            <input type="number" id="inputPulse" inputmode="numeric" min="30" max="220" placeholder="68" required
+              class="w-full text-center text-2xl font-extrabold text-rose-600 bg-slate-50 border border-slate-300 rounded-xl py-3 px-2 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition" />
+            <span class="block text-center text-[10px] text-slate-400 font-medium mt-1">lpm</span>
+          </div>
+        </div>
+
+        <!-- Fecha/hora y Franja -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="inputDate" class="block text-xs font-semibold text-slate-600 mb-1">Fecha y hora</label>
+            <input type="datetime-local" id="inputDate" required
+              class="w-full text-sm font-medium bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Franja del día</label>
+            <div class="grid grid-cols-3 gap-1.5" id="slotButtons">
+              <button type="button" data-slot="Mañana" class="slot-btn text-xs font-semibold py-2.5 rounded-xl border transition">Mañana</button>
+              <button type="button" data-slot="Tarde" class="slot-btn text-xs font-semibold py-2.5 rounded-xl border transition">Tarde</button>
+              <button type="button" data-slot="Noche" class="slot-btn text-xs font-semibold py-2.5 rounded-xl border transition">Noche</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Perfil y Nota -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="inputProfile" class="block text-xs font-semibold text-slate-600 mb-1">Perfil</label>
+            <select id="inputProfile"
+              class="w-full text-sm font-medium bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:bg-white">
+            </select>
+          </div>
+          <div>
+            <label for="inputNote" class="block text-xs font-semibold text-slate-600 mb-1">Nota opcional</label>
+            <input type="text" id="inputNote" placeholder="Ej: tras café, brazo izq, medicación..."
+              class="w-full text-sm bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:bg-white" />
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+          Guardar medición
+        </button>
+      </form>
+    </section>
+
+    <!-- ===================================== -->
+    <!-- PESTAÑA 2: GRÁFICAS                   -->
+    <!-- ===================================== -->
+    <section id="tab-graficas" class="hidden space-y-4">
+
+      <!-- Filtro de días -->
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <h2 class="text-base font-bold text-slate-900">Evolución de <span id="chartProfileName" class="text-brand-700"></span></h2>
+        <div class="inline-flex bg-slate-200/80 p-1 rounded-xl gap-1" id="rangeFilter">
+          <button type="button" data-days="7" class="range-btn text-xs font-semibold px-3 py-1.5 rounded-lg transition">7 días</button>
+          <button type="button" data-days="30" class="range-btn text-xs font-semibold px-3 py-1.5 rounded-lg transition">30 días</button>
+          <button type="button" data-days="90" class="range-btn text-xs font-semibold px-3 py-1.5 rounded-lg transition">90 días</button>
+          <button type="button" data-days="all" class="range-btn text-xs font-semibold px-3 py-1.5 rounded-lg transition">Todo</button>
+        </div>
+      </div>
+
+      <!-- Tarjetas resumen de medias -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500">Media Sistólica</p>
+          <p id="avgSys" class="text-2xl font-extrabold text-brand-700 mt-1">--</p>
+          <p class="text-[10px] text-slate-400">mmHg</p>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500">Media Diastólica</p>
+          <p id="avgDia" class="text-2xl font-extrabold text-sky-600 mt-1">--</p>
+          <p class="text-[10px] text-slate-400">mmHg</p>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-[11px] font-semibold text-slate-500">Media Pulso</p>
+          <p id="avgPulse" class="text-2xl font-extrabold text-rose-500 mt-1">--</p>
+          <p class="text-[10px] text-slate-400">lpm</p>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex flex-col justify-between">
+          <p class="text-[11px] font-semibold text-slate-500">Clasificación</p>
+          <span id="avgBadge" class="inline-block text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 w-fit mt-1">Sin datos</span>
+          <p id="countLabel" class="text-[10px] text-slate-400 mt-1">0 tomas</p>
+        </div>
+      </div>
+
+      <!-- Estado vacío con botón de datos de prueba -->
+      <div id="chartsEmptyState" class="hidden bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 space-y-3">
+        <p class="text-sm font-semibold text-slate-700">Todavía no hay mediciones para este perfil y rango.</p>
+        <p class="text-xs text-slate-500">Registra una toma o carga datos de ejemplo para probar las gráficas ahora mismo.</p>
+        <button type="button" id="btnLoadSamplesEmpty"
+          class="inline-flex items-center gap-2 bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition">
+          Cargar datos de ejemplo
+        </button>
+      </div>
+
+      <!-- Gráfica de Tensión Arterial -->
+      <div id="bpChartCard" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-bold text-slate-900">Tensión arterial (mmHg)</h3>
+          <span class="text-[10px] text-slate-400">Ref. europea: 120/80 óptima · 140/90 alta</span>
+        </div>
+        <div class="relative w-full h-64 sm:h-72">
+          <canvas id="bpChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Gráfica de Pulso -->
+      <div id="pulseChartCard" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h3 class="text-sm font-bold text-slate-900 mb-2">Frecuencia cardíaca (lpm)</h3>
+        <div class="relative w-full h-48 sm:h-56">
+          <canvas id="pulseChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================== -->
+    <!-- PESTAÑA 3: HISTORIAL                  -->
+    <!-- ===================================== -->
+    <section id="tab-historial" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">Historial</h2>
+        <span id="historyCount" class="text-xs font-semibold text-slate-500">0 registros</span>
+      </div>
+
+      <div id="historyList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ===================================== -->
+    <!-- PESTAÑA 4: AJUSTES / DATOS            -->
+    <!-- ===================================== -->
+    <section id="tab-ajustes" class="hidden space-y-4">
+
+      <!-- Gestión de Perfiles Familiares -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-3">
+        <h2 class="text-base font-bold text-slate-900">Perfiles familiares</h2>
+        <p class="text-xs text-slate-500">Añade perfiles para llevar el control de varias personas en el mismo móvil.</p>
+
+        <div class="flex gap-2">
+          <input type="text" id="newProfileName" placeholder="Nombre (ej: María, Papá...)"
+            class="flex-1 text-sm bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:bg-white" />
+          <button type="button" id="btnAddProfile"
+            class="bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition shrink-0">
+            Añadir
+          </button>
+        </div>
+
+        <div id="profileList" class="flex flex-wrap gap-2 pt-1"></div>
+      </div>
+
+      <!-- Exportar / Importar -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-3">
+        <h2 class="text-base font-bold text-slate-900">Copia de seguridad y exportación</h2>
+        <p class="text-xs text-slate-500">Tus datos se guardan únicamente en este navegador. Exporta un CSV para tu médico o un JSON para pasarlos a otro dispositivo.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button type="button" id="btnExportCSV"
+            class="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-3 px-4 rounded-xl transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+            </svg>
+            Exportar CSV (Excel)
+          </button>
+          <button type="button" id="btnExportJSON"
+            class="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold py-3 px-4 rounded-xl transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+            </svg>
+            Copia JSON
+          </button>
+        </div>
+
+        <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden" />
+        <button type="button" id="btnImportJSON"
+          class="w-full flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold py-3 px-4 rounded-xl transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4-4 4M12 4v12" />
+          </svg>
+          Importar copia JSON
+        </button>
+      </div>
+
+      <!-- Datos de prueba / Reinicio -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-3">
+        <h2 class="text-base font-bold text-slate-900">Utilidades</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button type="button" id="btnLoadSamples"
+            class="bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 text-sm font-semibold py-2.5 px-4 rounded-xl transition">
+            Añadir datos de ejemplo
+          </button>
+          <button type="button" id="btnClearAll"
+            class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold py-2.5 px-4 rounded-xl transition">
+            Borrar todos los datos
+          </button>
+        </div>
+        <!-- Confirmación inline sin usar confirm() -->
+        <div id="confirmClearBox" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-center justify-between gap-3">
+          <span class="text-xs font-semibold text-rose-800">¿Seguro que quieres borrar todas las mediciones?</span>
+          <div class="flex gap-2 shrink-0">
+            <button type="button" id="btnCancelClear" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700">Cancelar</button>
+            <button type="button" id="btnConfirmClear" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-600 text-white">Borrar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Consejo iOS -->
+      <div class="bg-sky-50 rounded-2xl p-4 border border-sky-200 text-xs text-sky-900 space-y-1">
+        <p class="font-bold">💡 Consejo para iPhone (iOS)</p>
+        <p>Abre esta app desde <strong>Safari</strong>, pulsa el icono de <strong>Compartir</strong> y elige <strong>“Añadir a pantalla de inicio”</strong>. Así funcionará a pantalla completa como una app nativa.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Navegación inferior fija tipo app nativa -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 safe-bottom">
+    <div class="max-w-3xl mx-auto grid grid-cols-4">
+      <button type="button" data-tab="registrar" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-brand-700 font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        <span class="text-[11px]">Registrar</span>
+      </button>
+      <button type="button" data-tab="graficas" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-slate-500 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+        </svg>
+        <span class="text-[11px]">Gráficas</span>
+      </button>
+      <button type="button" data-tab="historial" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-slate-500 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+        </svg>
+        <span class="text-[11px]">Historial</span>
+      </button>
+      <button type="button" data-tab="ajustes" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-slate-500 font-medium">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px]">Ajustes</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // ====================================================
+    // ESTADO Y PERSISTENCIA EN LOCALSTORAGE
+    // ====================================================
+    const STORAGE_KEY_READINGS = 'ct_readings_v1';
+    const STORAGE_KEY_PROFILES = 'ct_profiles_v1';
+    const STORAGE_KEY_ACTIVE_PROFILE = 'ct_active_profile_v1';
+
+    let readings = [];
+    let profiles = ['Santi', 'Invitado'];
+    let activeProfile = 'Santi';
+    let selectedSlot = detectSlotNow();
+    let selectedDays = '30';
+    let bpChartInstance = null;
+    let pulseChartInstance = null;
+    let toastTimer = null;
+
+    function loadState() {
+      try {
+        const savedReadings = localStorage.getItem(STORAGE_KEY_READINGS);
+        if (savedReadings) readings = JSON.parse(savedReadings);
+        const savedProfiles = localStorage.getItem(STORAGE_KEY_PROFILES);
+        if (savedProfiles) {
+          const parsed = JSON.parse(savedProfiles);
+          if (Array.isArray(parsed) && parsed.length > 0) profiles = parsed;
+        }
+        const savedActive = localStorage.getItem(STORAGE_KEY_ACTIVE_PROFILE);
+        if (savedActive && profiles.includes(savedActive)) {
+          activeProfile = savedActive;
+        } else {
+          activeProfile = profiles[0];
+        }
+      } catch (e) {
+        console.error('Error cargando localStorage:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_READINGS, JSON.stringify(readings));
+        localStorage.setItem(STORAGE_KEY_PROFILES, JSON.stringify(profiles));
+        localStorage.setItem(STORAGE_KEY_ACTIVE_PROFILE, activeProfile);
+      } catch (e) {
+        showToast('No se pudo guardar en el almacenamiento local.', 'error');
+      }
+    }
+
+    // ====================================================
+    // UTILIDADES CLÍNICAS Y DE FORMATO
+    // ====================================================
+    function detectSlotNow() {
+      const h = new Date().getHours();
+      if (h < 13) return 'Mañana';
+      if (h < 20) return 'Tarde';
+      return 'Noche';
+    }
+
+    function toDatetimeLocalValue(dateObj) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+    }
+
+    // Clasificación europea simplificada (ESC/ESH)
+    function classifyBP(sys, dia) {
+      if (!sys || !dia) {
+        return { label: 'Introduce valores', badge: 'bg-slate-100 text-slate-500', dot: 'bg-slate-300' };
+      }
+      if (sys < 120 && dia < 80) {
+        return { label: 'Óptima', badge: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500' };
+      }
+      if (sys < 130 && dia < 85) {
+        return { label: 'Normal', badge: 'bg-teal-100 text-teal-800', dot: 'bg-teal-500' };
+      }
+      if (sys < 140 && dia < 90) {
+        return { label: 'Normal-alta', badge: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500' };
+      }
+      return { label: 'Hipertensión', badge: 'bg-rose-100 text-rose-800', dot: 'bg-rose-500' };
+    }
+
+    function showToast(message, type = 'success') {
+      const toast = document.getElementById('toast');
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-800'
+      };
+      toast.className = `fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-2xl px-4 py-3 shadow-lg border text-sm font-medium flex items-center gap-2.5 transition-all ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+    }
+
+    // ====================================================
+    // NAVEGACIÓN POR PESTAÑAS
+    // ====================================================
+    function switchTab(tabName) {
+      ['registrar', 'graficas', 'historial', 'ajustes'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-brand-700', active);
+        btn.classList.toggle('font-semibold', active);
+        btn.classList.toggle('text-slate-500', !active);
+        btn.classList.toggle('font-medium', !active);
+      });
+      if (tabName === 'graficas') renderCharts();
+      if (tabName === 'historial') renderHistory();
+      if (tabName === 'ajustes') renderProfiles();
+    }
+
+    // ====================================================
+    // PERFILES FAMILIARES
+    // ====================================================
+    function renderProfiles() {
+      const headerSel = document.getElementById('headerProfileSelect');
+      const formSel = document.getElementById('inputProfile');
+      const list = document.getElementById('profileList');
+
+      const optionsHTML = profiles.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+      headerSel.innerHTML = optionsHTML;
+      formSel.innerHTML = optionsHTML;
+      headerSel.value = activeProfile;
+      formSel.value = activeProfile;
+
+      list.innerHTML = profiles.map(p => `
+        <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border ${p === activeProfile ? 'bg-brand-50 text-brand-800 border-brand-200' : 'bg-slate-100 text-slate-700 border-slate-200'}">
+          ${escapeHtml(p)}
+          ${profiles.length > 1 ? `<button type="button" data-del-profile="${escapeHtml(p)}" class="text-slate-400 hover:text-rose-600 ml-1" title="Eliminar perfil">&times;</button>` : ''}
+        </span>
+      `).join('');
+
+      list.querySelectorAll('[data-del-profile]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.delProfile;
+          profiles = profiles.filter(p => p !== target);
+          if (activeProfile === target) activeProfile = profiles[0];
+          saveState();
+          renderProfiles();
+          renderCharts();
+          renderHistory();
+          showToast(`Perfil "${target}" eliminado.`, 'info');
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    // ====================================================
+    // CAPTURA DE FOTO + OCR CON TESSERACT.JS
+    // ====================================================
+    function handleImageSelected(file) {
+      if (!file) return;
+      const previewContainer = document.getElementById('previewContainer');
+      const photoPreview = document.getElementById('photoPreview');
+      const ocrStatus = document.getElementById('ocrStatus');
+      const ocrStatusText = document.getElementById('ocrStatusText');
+      const ocrPercent = document.getElementById('ocrPercent');
+      const ocrProgressBar = document.getElementById('ocrProgressBar');
+      const ocrHint = document.getElementById('ocrHint');
+
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const dataUrl = ev.target.result;
+        photoPreview.src = dataUrl;
+        previewContainer.classList.remove('hidden');
+        ocrHint.classList.add('hidden');
+        ocrStatus.classList.remove('hidden');
+        ocrPercent.textContent = '0%';
+        ocrProgressBar.style.width = '0%';
+
+        try {
+          if (typeof Tesseract === 'undefined') {
+            throw new Error('OCR no disponible');
+          }
+          const result = await Tesseract.recognize(dataUrl, 'eng', {
+            tessedit_char_whitelist: '0123456789',
+            logger: m => {
+              if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+                const pct = Math.round(m.progress * 100);
+                ocrPercent.textContent = `${pct}%`;
+                ocrProgressBar.style.width = `${pct}%`;
+              }
+            }
+          });
+
+          const rawText = result?.data?.text || '';
+          const numbers = (rawText.match(/\d{2,3}/g) || [])
+            .map(n => parseInt(n, 10))
+            .filter(n => n >= 35 && n <= 250);
+
+          ocrStatus.classList.add('hidden');
+          ocrHint.classList.remove('hidden');
+
+          if (numbers.length >= 2) {
+            // Heurística habitual: sistólica (mayor), diastólica, pulso
+            const sys = numbers[0];
+            const dia = numbers[1];
+            const pulse = numbers[2] || '';
+
+            document.getElementById('inputSys').value = sys;
+            document.getElementById('inputDia').value = dia;
+            if (pulse) document.getElementById('inputPulse').value = pulse;
+            updateLiveClassification();
+
+            ocrHint.className = 'text-xs font-medium rounded-xl px-3 py-2.5 border bg-emerald-50 border-emerald-200 text-emerald-800';
+            ocrHint.textContent = `Valores detectados (${sys}/${dia}${pulse ? ' · ' + pulse + ' lpm' : ''}). Compruébalos con la foto antes de guardar.`;
+          } else {
+            ocrHint.className = 'text-xs font-medium rounded-xl px-3 py-2.5 border bg-amber-50 border-amber-200 text-amber-800';
+            ocrHint.textContent = 'No se pudieron leer bien los dígitos LCD. Introdúcelos manualmente mirando la foto de arriba.';
+          }
+        } catch (err) {
+          console.error('OCR error:', err);
+          ocrStatus.classList.add('hidden');
+          ocrHint.classList.remove('hidden');
+          ocrHint.className = 'text-xs font-medium rounded-xl px-3 py-2.5 border bg-amber-50 border-amber-200 text-amber-800';
+          ocrHint.textContent = 'No se pudo ejecutar la lectura automática. Puedes escribir los números directamente mirando la foto.';
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ====================================================
+    // FORMULARIO Y CLASIFICACIÓN EN VIVO
+    // ====================================================
+    function updateSlotButtons() {
+      document.querySelectorAll('.slot-btn').forEach(btn => {
+        const active = btn.dataset.slot === selectedSlot;
+        btn.className = active
+          ? 'slot-btn text-xs font-semibold py-2.5 rounded-xl border bg-brand-700 text-white border-brand-700 transition'
+          : 'slot-btn text-xs font-semibold py-2.5 rounded-xl border bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-100 transition';
+      });
+    }
+
+    function updateLiveClassification() {
+      const sys = parseInt(document.getElementById('inputSys').value, 10);
+      const dia = parseInt(document.getElementById('inputDia').value, 10);
+      const badge = document.getElementById('liveClassification');
+      const info = classifyBP(sys, dia);
+      badge.textContent = info.label;
+      badge.className = `text-[11px] font-bold px-2.5 py-1 rounded-full ${info.badge}`;
+    }
+
+    // ====================================================
+    // FILTRADO, GRÁFICAS E HISTORIAL
+    // ====================================================
+    function getFilteredReadings() {
+      let list = readings.filter(r => r.profile === activeProfile);
+      if (selectedDays !== 'all') {
+        const days = parseInt(selectedDays, 10);
+        const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+        list = list.filter(r => new Date(r.datetime).getTime() >= cutoff);
+      }
+      return list.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+    }
+
+    function renderCharts() {
+      document.getElementById('chartProfileName').textContent = activeProfile;
+      document.querySelectorAll('.range-btn').forEach(btn => {
+        const active = btn.dataset.days === selectedDays;
+        btn.className = active
+          ? 'range-btn text-xs font-semibold px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition'
+          : 'range-btn text-xs font-semibold px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+      });
+
+      const list = getFilteredReadings();
+      const emptyEl = document.getElementById('chartsEmptyState');
+      const bpCard = document.getElementById('bpChartCard');
+      const pulseCard = document.getElementById('pulseChartCard');
+
+      if (list.length === 0) {
+        document.getElementById('avgSys').textContent = '--';
+        document.getElementById('avgDia').textContent = '--';
+        document.getElementById('avgPulse').textContent = '--';
+        document.getElementById('countLabel').textContent = '0 tomas';
+        const badge = document.getElementById('avgBadge');
+        badge.textContent = 'Sin datos';
+        badge.className = 'inline-block text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 w-fit mt-1';
+        emptyEl.classList.remove('hidden');
+        bpCard.classList.add('hidden');
+        pulseCard.classList.add('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      bpCard.classList.remove('hidden');
+      pulseCard.classList.remove('hidden');
+
+      const avgSys = Math.round(list.reduce((a, r) => a + r.sys, 0) / list.length);
+      const avgDia = Math.round(list.reduce((a, r) => a + r.dia, 0) / list.length);
+      const avgPulse = Math.round(list.reduce((a, r) => a + r.pulse, 0) / list.length);
+      const cls = classifyBP(avgSys, avgDia);
+
+      document.getElementById('avgSys').textContent = avgSys;
+      document.getElementById('avgDia').textContent = avgDia;
+      document.getElementById('avgPulse').textContent = avgPulse;
+      document.getElementById('countLabel').textContent = `${list.length} ${list.length === 1 ? 'toma' : 'tomas'}`;
+      const badge = document.getElementById('avgBadge');
+      badge.textContent = cls.label;
+      badge.className = `inline-block text-xs font-bold px-2.5 py-1 rounded-full w-fit mt-1 ${cls.badge}`;
+
+      const labels = list.map(r => {
+        const d = new Date(r.datetime);
+        return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+      });
+
+      const sysData = list.map(r => r.sys);
+      const diaData = list.map(r => r.dia);
+      const pulseData = list.map(r => r.pulse);
+      const ref120 = list.map(() => 120);
+      const ref140 = list.map(() => 140);
+      const ref80 = list.map(() => 80);
+      const ref90 = list.map(() => 90);
+
+      if (bpChartInstance) bpChartInstance.destroy();
+      bpChartInstance = new Chart(document.getElementById('bpChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Sistólica',
+              data: sysData,
+              borderColor: '#0f766e',
+              backgroundColor: 'rgba(15, 118, 110, 0.1)',
+              tension: 0.3,
+              borderWidth: 2.5,
+              pointRadius: 4,
+              fill: false
+            },
+            {
+              label: 'Diastólica',
+              data: diaData,
+              borderColor: '#0284c7',
+              backgroundColor: 'rgba(2, 132, 199, 0.1)',
+              tension: 0.3,
+              borderWidth: 2.5,
+              pointRadius: 4,
+              fill: false
+            },
+            {
+              label: 'Ref. alta (140)',
+              data: ref140,
+              borderColor: 'rgba(225, 29, 72, 0.45)',
+              borderDash: [5, 5],
+              borderWidth: 1.5,
+              pointRadius: 0
+            },
+            {
+              label: 'Ref. óptima (120)',
+              data: ref120,
+              borderColor: 'rgba(16, 185, 129, 0.5)',
+              borderDash: [4, 4],
+              borderWidth: 1.5,
+              pointRadius: 0
+            },
+            {
+              label: 'Ref. diastólica (90)',
+              data: ref90,
+              borderColor: 'rgba(225, 29, 72, 0.25)',
+              borderDash: [3, 3],
+              borderWidth: 1,
+              pointRadius: 0
+            },
+            {
+              label: 'Ref. óptima (80)',
+              data: ref80,
+              borderColor: 'rgba(16, 185, 129, 0.3)',
+              borderDash: [3, 3],
+              borderWidth: 1,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } }
+          },
+          scales: {
+            y: { suggestedMin: 60, suggestedMax: 160, grid: { color: '#f1f5f9' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      if (pulseChartInstance) pulseChartInstance.destroy();
+      pulseChartInstance = new Chart(document.getElementById('pulseChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Pulso (lpm)',
+              data: pulseData,
+              borderColor: '#e11d48',
+              backgroundColor: 'rgba(225, 29, 72, 0.12)',
+              tension: 0.3,
+              borderWidth: 2.5,
+              pointRadius: 4,
+              fill: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { suggestedMin: 45, suggestedMax: 100, grid: { color: '#f1f5f9' } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('historyList');
+      const list = readings
+        .filter(r => r.profile === activeProfile)
+        .sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+
+      document.getElementById('historyCount').textContent = `${list.length} ${list.length === 1 ? 'registro' : 'registros'}`;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300">
+            <p class="text-sm font-medium text-slate-600">Aún no hay mediciones guardadas para <strong>${escapeHtml(activeProfile)}</strong>.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(r => {
+        const cls = classifyBP(r.sys, r.dia);
+        const dt = new Date(r.datetime);
+        const dateStr = dt.toLocaleDateString('es-ES', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+        const timeStr = dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        return `
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-2.5 h-10 rounded-full shrink-0 ${cls.dot}" title="${cls.label}"></span>
+              <div class="min-w-0">
+                <div class="flex items-baseline gap-2 flex-wrap">
+                  <span class="text-lg font-extrabold text-slate-900">${r.sys}/${r.dia}</span>
+                  <span class="text-xs font-semibold text-rose-600">${r.pulse} lpm</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${cls.badge}">${cls.label}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">${dateStr} · ${timeStr} · ${escapeHtml(r.slot || '')}</p>
+                ${r.note ? `<p class="text-xs text-slate-700 mt-1 truncate">📝 ${escapeHtml(r.note)}</p>` : ''}
+              </div>
+            </div>
+            <button type="button" data-del-id="${r.id}"
+              class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0" title="Borrar medición">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-7 0h10" />
+              </svg>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-del-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.delId;
+          readings = readings.filter(r => String(r.id) !== String(id));
+          saveState();
+          renderHistory();
+          showToast('Medición eliminada.', 'info');
+        });
+      });
+    }
+
+    // ====================================================
+    // DATOS DE EJEMPLO, EXPORTACIÓN CSV/JSON E IMPORTACIÓN
+    // ====================================================
+    function loadSampleData() {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const samples = [
+        [10, 128, 82, 68, 'Mañana', 'En reposo'],
+        [8, 122, 79, 64, 'Mañana', ''],
+        [6, 134, 86, 72, 'Tarde', 'Tras café'],
+        [5, 119, 77, 63, 'Noche', ''],
+        [3, 126, 81, 66, 'Mañana', ''],
+        [1, 118, 76, 62, 'Mañana', 'Buen descanso']
+      ];
+      samples.forEach(([daysAgo, sys, dia, pulse, slot, note], idx) => {
+        readings.push({
+          id: `${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          profile: activeProfile,
+          sys,
+          dia,
+          pulse,
+          slot,
+          note,
+          datetime: new Date(now - daysAgo * dayMs).toISOString()
+        });
+      });
+      saveState();
+      renderCharts();
+      renderHistory();
+      showToast('Datos de ejemplo añadidos.', 'success');
+    }
+
+    function exportCSV() {
+      if (readings.length === 0) {
+        showToast('No hay datos para exportar.', 'error');
+        return;
+      }
+      const header = ['Fecha y hora', 'Perfil', 'Sistolica (mmHg)', 'Diastolica (mmHg)', 'Pulso (lpm)', 'Franja', 'Clasificacion', 'Nota'];
+      const rows = readings
+        .sort((a, b) => new Date(b.datetime) - new Date(a.datetime))
+        .map(r => {
+          const dt = new Date(r.datetime).toLocaleString('es-ES');
+          const cls = classifyBP(r.sys, r.dia).label;
+          return [dt, r.profile, r.sys, r.dia, r.pulse, r.slot || '', cls, r.note || '']
+            .map(v => `"${String(v).replace(/"/g, '""')}"`).join(';');
+        });
+      const csv = '\uFEFF' + [header.join(';'), ...rows].join('\n');
+      downloadBlob(csv, `control-tension-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+      showToast('Archivo CSV descargado.', 'success');
+    }
+
+    function exportJSON() {
+      const payload = JSON.stringify({ profiles, activeProfile, readings }, null, 2);
+      downloadBlob(payload, `backup-tension-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+      showToast('Copia JSON descargada.', 'success');
+    }
+
+    function downloadBlob(content, filename, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    // ====================================================
+    // INICIALIZACIÓN Y EVENTOS
+    // ====================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderProfiles();
+      updateSlotButtons();
+      document.getElementById('inputDate').value = toDatetimeLocalValue(new Date());
+
+      // Navegación inferior
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Cambio de perfil en cabecera
+      document.getElementById('headerProfileSelect').addEventListener('change', (e) => {
+        activeProfile = e.target.value;
+        document.getElementById('inputProfile').value = activeProfile;
+        saveState();
+        renderCharts();
+        renderHistory();
+      });
+
+      // Botones de franja
+      document.querySelectorAll('.slot-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedSlot = btn.dataset.slot;
+          updateSlotButtons();
+        });
+      });
+
+      // Clasificación en vivo
+      document.getElementById('inputSys').addEventListener('input', updateLiveClassification);
+      document.getElementById('inputDia').addEventListener('input', updateLiveClassification);
+
+      // Cámara y galería
+      document.getElementById('btnTakePhoto').addEventListener('click', () => document.getElementById('photoInput').click());
+      document.getElementById('btnChooseGallery').addEventListener('click', () => document.getElementById('galleryInput').click());
+      document.getElementById('photoInput').addEventListener('change', e => handleImageSelected(e.target.files[0]));
+      document.getElementById('galleryInput').addEventListener('change', e => handleImageSelected(e.target.files[0]));
+      document.getElementById('btnClearPhoto').addEventListener('click', () => {
+        document.getElementById('previewContainer').classList.add('hidden');
+        document.getElementById('photoInput').value = '';
+        document.getElementById('galleryInput').value = '';
+      });
+
+      // Guardar medición
+      document.getElementById('readingForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const sys = parseInt(document.getElementById('inputSys').value, 10);
+        const dia = parseInt(document.getElementById('inputDia').value, 10);
+        const pulse = parseInt(document.getElementById('inputPulse').value, 10);
+        const dtVal = document.getElementById('inputDate').value;
+        const profile = document.getElementById('inputProfile').value;
+        const note = document.getElementById('inputNote').value.trim();
+
+        if (!sys || !dia || !pulse) {
+          showToast('Introduce sistólica, diastólica y pulso.', 'error');
+          return;
+        }
+
+        readings.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          profile,
+          sys,
+          dia,
+          pulse,
+          slot: selectedSlot,
+          note,
+          datetime: dtVal ? new Date(dtVal).toISOString() : new Date().toISOString()
+        });
+
+        activeProfile = profile;
+        saveState();
+        renderProfiles();
+
+        document.getElementById('inputSys').value = '';
+        document.getElementById('inputDia').value = '';
+        document.getElementById('inputPulse').value = '';
+        document.getElementById('inputNote').value = '';
+        document.getElementById('inputDate').value = toDatetimeLocalValue(new Date());
+        document.getElementById('previewContainer').classList.add('hidden');
+        updateLiveClassification();
+
+        showToast(`Medición guardada (${sys}/${dia} · ${pulse} lpm).`, 'success');
+      });
+
+      // Filtro de días en gráficas
+      document.querySelectorAll('.range-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedDays = btn.dataset.days;
+          renderCharts();
+        });
+      });
+
+      // Añadir perfil
+      document.getElementById('btnAddProfile').addEventListener('click', () => {
+        const input = document.getElementById('newProfileName');
+        const name = input.value.trim();
+        if (!name) return;
+        if (profiles.includes(name)) {
+          showToast('Ese perfil ya existe.', 'info');
+          return;
+        }
+        profiles.push(name);
+        activeProfile = name;
+        input.value = '';
+        saveState();
+        renderProfiles();
+        showToast(`Perfil "${name}" añadido.`, 'success');
+      });
+
+      // Exportar / Importar / Datos de ejemplo
+      document.getElementById('btnExportCSV').addEventListener('click', exportCSV);
+      document.getElementById('btnExportJSON').addEventListener('click', exportJSON);
+      document.getElementById('btnImportJSON').addEventListener('click', () => document.getElementById('importJsonInput').click());
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (Array.isArray(data.readings)) readings = data.readings;
+            if (Array.isArray(data.profiles) && data.profiles.length) profiles = data.profiles;
+            if (data.activeProfile && profiles.includes(data.activeProfile)) activeProfile = data.activeProfile;
+            saveState();
+            renderProfiles();
+            renderCharts();
+            renderHistory();
+            showToast('Copia JSON importada correctamente.', 'success');
+          } catch (err) {
+            showToast('El archivo JSON no es válido.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnLoadSamples').addEventListener('click', loadSampleData);
+      document.getElementById('btnLoadSamplesEmpty').addEventListener('click', loadSampleData);
+
+      // Borrar todo con confirmación inline
+      document.getElementById('btnClearAll').addEventListener('click', () => {
+        document.getElementById('confirmClearBox').classList.remove('hidden');
+      });
+      document.getElementById('btnCancelClear').addEventListener('click', () => {
+        document.getElementById('confirmClearBox').classList.add('hidden');
+      });
+      document.getElementById('btnConfirmClear').addEventListener('click', () => {
+        readings = [];
+        saveState();
+        document.getElementById('confirmClearBox').classList.add('hidden');
+        renderCharts();
+        renderHistory();
+        showToast('Todos los datos han sido borrados.', 'info');
+      });
+    });
+  </script>
+</body>
+</html>
